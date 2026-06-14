@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interactive Swinging Light</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050505;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            user-select: none; /* Prevents text selection while dragging */
+        }
+        canvas {
+            display: block;
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="lightCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('lightCanvas');
+        const ctx = canvas.getContext('2d');
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        resize();
+        window.addEventListener('resize', resize);
+
+        // Physics & String Variables
+        let originX = canvas.width / 2;
+        const originY = 0;          
+        const length = 300;         
+        let angle = Math.PI / 4;    
+        let angleVelocity = 0.0;
+        let angleAcceleration = 0.0;
+        const gravity = 0.4;        
+        const damping = 0.995; // Slightly increased damping so it settles nicely after dropping
+        
+        // Calculated Bulb Position
+        let bulbX = originX + length * Math.sin(angle);
+        let bulbY = originY + length * Math.cos(angle);
+        const bulbRadius = 15;
+
+        // Interaction State Variables
+        let isDragging = false;
+
+        // --- Interaction Event Listeners ---
+
+        function getMousePos(e) {
+            const rect = canvas.getBoundingClientRect();
+            // Handle both Mouse and Touch events
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return {
+                x: clientX - rect.left,
+                y: clientY - rect.top
+            };
+        }
+
+        function startDrag(e) {
+            const pos = getMousePos(e);
+            // Check if cursor is inside the bulb radius (with a little extra padding for easier clicking)
+            const dist = Math.hypot(pos.x - bulbX, pos.y - bulbY);
+            if (dist < bulbRadius + 15) {
+                isDragging = true;
+                angleVelocity = 0; // Stop physics while dragging
+            }
+        }
+
+        function handleDrag(e) {
+            if (!isDragging) return;
+            canvas.style.cursor = 'grabbing';
+            
+            const pos = getMousePos(e);
+            
+            // Calculate the angle based on the cursor position relative to the origin
+            const dx = pos.x - (canvas.width / 2);
+            const dy = pos.y - originY;
+            
+            // atan2 gives the angle in radians from the vertical axis
+            angle = Math.atan2(dx, dy); 
+        }
+
+        function endDrag() {
+            if (isDragging) {
+                isDragging = false;
+                canvas.style.cursor = 'default';
+            }
+        }
+
+        // Mouse Listeners
+        window.addEventListener('mousedown', startDrag);
+        window.addEventListener('mousemove', handleDrag);
+        window.addEventListener('mouseup', endDrag);
+
+        // Touch Listeners (For Mobile/Tablets)
+        window.addEventListener('touchstart', startDrag, { passive: false });
+        window.addEventListener('touchmove', handleDrag, { passive: false });
+        window.addEventListener('touchend', endDrag);
+
+        // Change cursor icon when hovering over the bulb
+        window.addEventListener('mousemove', (e) => {
+            if (isDragging) return;
+            const pos = getMousePos(e);
+            const dist = Math.hypot(pos.x - bulbX, pos.y - bulbY);
+            canvas.style.cursor = (dist < bulbRadius + 15) ? 'grab' : 'default';
+        });
+
+
+        // --- Main Animation Loop ---
+        function animate() {
+            // Update origin dynamically if window resizes
+            originX = canvas.width / 2;
+
+            // 1. Clear Canvas
+            ctx.fillStyle = '#050505';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // 2. Physics Update (Only if NOT dragging)
+            if (!isDragging) {
+                angleAcceleration = (-1 * gravity / length) * Math.sin(angle);
+                angleVelocity += angleAcceleration;
+                angleVelocity *= damping;
+                angle += angleVelocity;
+            }
+
+            // Always update bulb position based on current angle
+            bulbX = originX + length * Math.sin(angle);
+            bulbY = originY + length * Math.cos(angle);
+
+            // 3. Draw Hidden Text (Masking)
+            ctx.save();
+            const lightRadius = 180;
+            const gradient = ctx.createRadialGradient(bulbX, bulbY, 10, bulbX, bulbY, lightRadius);
+            gradient.addColorStop(0, 'rgba(255, 255, 200, 1)');   
+            gradient.addColorStop(0.3, 'rgba(255, 255, 0, 0.8)'); 
+            gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');         
+
+            ctx.beginPath();
+            ctx.arc(bulbX, bulbY, lightRadius, 0, Math.PI * 2);
+            ctx.fillStyle = gradient;
+            ctx.fill();
+
+            ctx.globalCompositeOperation = 'source-in';
+            
+            ctx.font = 'bold 130px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('LIGHT', canvas.width / 2, canvas.height / 2);
+            ctx.restore();
+
+            // 4. Draw String
+            ctx.beginPath();
+            ctx.moveTo(originX, originY);
+            ctx.lineTo(bulbX, bulbY);
+            ctx.strokeStyle = '#555';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 5. Draw Bulb Core
+            ctx.beginPath();
+            ctx.arc(bulbX, bulbY, bulbRadius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fffb00';
+            ctx.shadowBlur = 30;
+            ctx.shadowColor = '#fffb00';
+            ctx.fill();
+            ctx.shadowBlur = 0; // Reset for performance
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+    </script>
+</body>
+</html>
